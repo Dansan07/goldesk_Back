@@ -25,10 +25,16 @@ public class TorneoEquipo {
     @Column(name = "equipo_activo")
     private boolean equipoActivo;
 
+    // NUEVO: código para que el delegado inicie sesión, específico de esta participación
+    @Column(name = "codigo_delegado", unique = true)
+    private String codigoDelegado;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_delegado", nullable = true)
+    private Delegado delegado;
+
     public TorneoEquipo() {
     }
-
-    //getters and setters
 
     public Integer getIdTorneoEquipo() {
         return idTorneoEquipo;
@@ -68,5 +74,21 @@ public class TorneoEquipo {
 
     public void setEquipoActivo(boolean equipoActivo) {
         this.equipoActivo = equipoActivo;
+    }
+
+    public String getCodigoDelegado() {
+        return codigoDelegado;
+    }
+
+    public void setCodigoDelegado(String codigoDelegado) {
+        this.codigoDelegado = codigoDelegado;
+    }
+
+    public Delegado getDelegado() {
+        return delegado;
+    }
+
+    public void setDelegado(Delegado delegado) {
+        this.delegado = delegado;
     }
 }

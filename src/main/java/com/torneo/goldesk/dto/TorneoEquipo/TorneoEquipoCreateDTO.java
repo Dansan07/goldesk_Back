@@ -6,28 +6,51 @@ import com.torneo.goldesk.Entity.Torneo;
 public class TorneoEquipoCreateDTO {
 
     private Integer idTorneoEquipo;
-    private Torneo torneo;
-    private Equipo equipo;
+    private Integer idTorneo;
+    private Integer idEquipo;
     private String nombrePersonalizado;
     private boolean equipoActivo;
+
+    public TorneoEquipoCreateDTO() {
+    }
 
     public Integer getIdTorneoEquipo() {
         return idTorneoEquipo;
     }
 
-    public Torneo getTorneo() {
-        return torneo;
+    public void setIdTorneoEquipo(Integer idTorneoEquipo) {
+        this.idTorneoEquipo = idTorneoEquipo;
     }
 
-    public Equipo getEquipo() {
-        return equipo;
+    public Integer getIdTorneo() {
+        return idTorneo;
+    }
+
+    public void setIdTorneo(Integer idTorneo) {
+        this.idTorneo = idTorneo;
+    }
+
+    public Integer getIdEquipo() {
+        return idEquipo;
+    }
+
+    public void setIdEquipo(Integer idEquipo) {
+        this.idEquipo = idEquipo;
     }
 
     public String getNombrePersonalizado() {
         return nombrePersonalizado;
     }
 
+    public void setNombrePersonalizado(String nombrePersonalizado) {
+        this.nombrePersonalizado = nombrePersonalizado;
+    }
+
     public boolean isEquipoActivo() {
         return equipoActivo;
+    }
+
+    public void setEquipoActivo(boolean equipoActivo) {
+        this.equipoActivo = equipoActivo;
     }
 }

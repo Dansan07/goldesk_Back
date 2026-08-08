@@ -13,6 +13,7 @@ import com.torneo.goldesk.dto.traspaso.TraspasoResponseDTO;
 import com.torneo.goldesk.dto.traspaso.TraspasoUpdateDTO;
 import jakarta.transaction.Transactional;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -45,7 +46,14 @@ public class TraspasoService {
         Traspaso solicitud = traspasoRepository.findById(idTraspaso)
                 .orElseThrow(() -> new RuntimeException("Solicitud no encontrada"));
 
-        String cedulaOrg =(String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        boolean esAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        String cedulaOrg = (String) auth.getPrincipal();
+
+        if (!esAdmin && !solicitud.getOrganizador().getCedulaOrg().equals(cedulaOrg)){
+            throw new RuntimeException("No está autorizado para Procesar esta solicitud");
+        }
 
         if (!solicitud.getOrganizador().getCedulaOrg().equals(cedulaOrg)){
             throw new RuntimeException("No está autorizado para Procesar esta solicitud");
@@ -181,9 +189,10 @@ public class TraspasoService {
 //        }
 
         //valida que no se esté haciendo traspaso al mismo equipo.
-        String nombreEquipo= inscripcionActual.getTorneoEquipo().getNombrePersonalizado().isEmpty()?
+        String nombreEquipo= inscripcionActual.getTorneoEquipo().getNombrePersonalizado() == null?
                 inscripcionActual.getTorneoEquipo().getEquipo().getNombreEquipo():
                 inscripcionActual.getTorneoEquipo().getNombrePersonalizado();
+
         if (inscripcionActual.getTorneoEquipo().getIdTorneoEquipo().equals(equipoSolicita.getIdTorneoEquipo())){
             throw new RuntimeException(
                     "Este jugador ya pertenece al equipo: "+nombreEquipo);
@@ -212,8 +221,15 @@ public class TraspasoService {
         Traspaso solicitud = traspasoRepository.findByIdTraspaso(dto.getIdTraspaso())
                 .orElseThrow(() -> new RuntimeException("Solicitud no encontrada"));
 
-        // Sugerencia: Añadir validación de seguridad aquí también
-        String cedulaOrg = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        boolean esAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        String cedulaOrg = (String) auth.getPrincipal();
+
+        if (!esAdmin && !solicitud.getOrganizador().getCedulaOrg().equals(cedulaOrg)) {
+            throw new RuntimeException("No está autorizado para rechazar esta solicitud");
+        }
+
         if (!solicitud.getOrganizador().getCedulaOrg().equals(cedulaOrg)) {
             throw new RuntimeException("No está autorizado para rechazar esta solicitud");
         }

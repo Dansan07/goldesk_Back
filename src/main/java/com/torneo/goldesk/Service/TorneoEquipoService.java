@@ -9,6 +9,7 @@ import com.torneo.goldesk.Repository.TorneoRepository;
 import com.torneo.goldesk.dto.TorneoEquipo.TorneoEquipoCreateDTO;
 import com.torneo.goldesk.dto.TorneoEquipo.TorneoEquipoResponseDTO;
 import com.torneo.goldesk.dto.TorneoEquipo.TorneoEquipoUpdateDTO;
+import com.torneo.goldesk.util.UtilGoldesk;
 import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Map;
@@ -16,12 +17,14 @@ import java.util.Map;
 @Service
 public class TorneoEquipoService {
 
+    private final UtilGoldesk utilGoldesk;
     private final TorneoRepository torneoRepository;
     private final EquipoRepository equipoRepository;
     private final TorneoEquipoRepository torneoEquipoRepository;
 
 
-    public TorneoEquipoService(TorneoRepository torneoRepository, EquipoRepository equipoRepository, TorneoEquipoRepository torneoEquipoRepository) {
+    public TorneoEquipoService(UtilGoldesk utilGoldesk, TorneoRepository torneoRepository, EquipoRepository equipoRepository, TorneoEquipoRepository torneoEquipoRepository) {
+        this.utilGoldesk = utilGoldesk;
         this.torneoRepository = torneoRepository;
         this.equipoRepository = equipoRepository;
         this.torneoEquipoRepository = torneoEquipoRepository;
@@ -58,8 +61,8 @@ public class TorneoEquipoService {
     }
 
     public void inscribirEquipo(TorneoEquipoCreateDTO dto) {
-        Integer idTorneo=dto.getTorneo().getIdTorneo();
-        Integer idEquipo=dto.getEquipo().getIdEquipo();
+        Integer idTorneo=dto.getIdTorneo();
+        Integer idEquipo=dto.getIdEquipo();
         // 1. Buscar el torneo
         Torneo torneo = torneoRepository.findById(idTorneo)
                 .orElseThrow(() -> new RuntimeException("Torneo no encontrado"));
@@ -76,6 +79,8 @@ public class TorneoEquipoService {
         if (yaInscrito) {
             throw new RuntimeException("Este equipo ya se encuentra inscrito en el torneo");
         }
+        String codigo = utilGoldesk.generarCodigoUnico(
+                c -> torneoEquipoRepository.findByCodigoDelegado(c).isPresent());
 
         // 3. Unirlos
         TorneoEquipo torneoEquipo = new TorneoEquipo();
@@ -83,11 +88,13 @@ public class TorneoEquipoService {
         torneoEquipo.setEquipo(equipo);
         torneoEquipo.setNombrePersonalizado(dto.getNombrePersonalizado() != null ?
                 dto.getNombrePersonalizado() : equipo.getNombreEquipo());
+        torneoEquipo.setCodigoDelegado(codigo);
         torneoEquipo.setEquipoActivo(true);
 
         // 4. Guardar el torneo (esto actualiza la tabla intermedia automáticamente)
         torneoEquipoRepository.save(torneoEquipo);
     }
+
     private TorneoEquipoResponseDTO convertirADTO(TorneoEquipo te) {
         return new TorneoEquipoResponseDTO(
                 te.getIdTorneoEquipo(),

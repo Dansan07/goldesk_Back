@@ -49,33 +49,16 @@ public class Torneo {
     @JoinColumn(name = "cedula_organizador")
     private Organizador organizador;
 
-    @ManyToMany
-    @JoinTable(name = "torneo_equipos", // Nombre de la tabla intermedia
-            joinColumns = @JoinColumn(name = "id_torneo"),
-            inverseJoinColumns = @JoinColumn(name = "id_equipo")
-    )
-    private List<Equipo> equipos = new ArrayList<>();
-
     public Torneo() {
     }
 
     //getters and setters
-
-
     public String getCategoriaTorneo() {
         return categoriaTorneo;
     }
 
     public void setCategoriaTorneo(String categoriaTorneo) {
         this.categoriaTorneo = categoriaTorneo;
-    }
-
-    public List<Equipo> getEquipos() {
-        return equipos;
-    }
-
-    public void setEquipos(List<Equipo> equipos) {
-        this.equipos = equipos;
     }
 
     public Organizador getOrganizador() {

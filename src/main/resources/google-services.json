@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "37398887216",
+    "project_id": "goldesk-9d95d",
+    "storage_bucket": "goldesk-9d95d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:37398887216:android:101b9fa12759bd45fa66f5",
+        "android_client_info": {
+          "package_name": "com.ddrd.goldeskapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCvlxpD3Ia_2XbKPk5hsVQ8bWKy54Xbnzw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

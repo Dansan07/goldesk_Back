@@ -6,6 +6,7 @@ import com.torneo.goldesk.dto.registroPagos.arbitraje.PagoArbitrajeResponseDTO;
 import com.torneo.goldesk.dto.registroPagos.arbitraje.PagoArbitrajeUpdateDTO;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,8 +19,8 @@ public class PagoArbitrajeController {
         this.pagoArbitrajeService = pagoArbitrajeService;
     }
 
-    // Registrar un nuevo pago (POST)
     @PostMapping("/registrar")
+    @PreAuthorize("hasRole('ROLE_ADMIN') or @torneoSecurity.esDuenoDeParticipacion(authentication, #dto.idTorneoEquipo)")
     public ResponseEntity<?> registrarPago(@RequestBody PagoArbitrajeCreateDTO dto) {
         try {
             pagoArbitrajeService.registrarPagoArbitraje(dto);
@@ -29,8 +30,8 @@ public class PagoArbitrajeController {
         }
     }
 
-    // Actualizar monto u observación (PUT o PATCH)
     @PutMapping("/actualizar")
+    @PreAuthorize("hasRole('ROLE_ADMIN') or @torneoSecurity.esDuenoPorPagoArbitraje(authentication, #dto.idPagoArbitraje)")
     public ResponseEntity<?> actualizarPago(@RequestBody PagoArbitrajeUpdateDTO dto) {
         try {
             pagoArbitrajeService.actualizarPagoArbitraje(dto);
@@ -40,8 +41,8 @@ public class PagoArbitrajeController {
         }
     }
 
-    // Obtener información de un pago específico (GET)
     @GetMapping("/{idPagoArbitraje}")
+    @PreAuthorize("hasRole('ROLE_ADMIN') or @torneoSecurity.esDuenoPorPagoArbitraje(authentication, #idPagoArbitraje)")
     public ResponseEntity<?> obtenerPago(@PathVariable Integer idPagoArbitraje) {
         try {
             PagoArbitrajeResponseDTO response = pagoArbitrajeService.mostrarPagoArbitraje(idPagoArbitraje);

@@ -5,10 +5,13 @@ import com.torneo.goldesk.Entity.TorneoEquipo;
 import com.torneo.goldesk.Entity.TorneoEquipoJugador;
 import com.torneo.goldesk.Exception.PreconditionFailed;
 import com.torneo.goldesk.Exception.ResourceNotFoundException;
+import com.torneo.goldesk.Repository.AccesosExternosRepository;
 import com.torneo.goldesk.Repository.JugadorRepository;
 import com.torneo.goldesk.Repository.TorneoEquipoJugadorRepository;
 import com.torneo.goldesk.Repository.TorneoEquipoRepository;
 import com.torneo.goldesk.dto.actores.jugador.*;
+import com.torneo.goldesk.util.UtilGoldesk;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -18,15 +21,19 @@ import java.util.stream.Collectors;
 @Service
 public class JugadorService {
 
+    private final UtilGoldesk utilGoldesk;
     private final JugadorRepository jugadorRepository;
     private final TorneoEquipoJugadorRepository torneoEquipoJugadorRepository;
     private final TorneoEquipoRepository torneoEquipoRepository;
+    private final AccesosExternosRepository accesosExternosRepository;
 
 
-    public JugadorService(JugadorRepository jugadorRepository, TorneoEquipoJugadorRepository torneoEquipoJugadorRepository, TorneoEquipoRepository torneoEquipoRepository) {
+    public JugadorService(UtilGoldesk utilGoldesk, JugadorRepository jugadorRepository, TorneoEquipoJugadorRepository torneoEquipoJugadorRepository, TorneoEquipoRepository torneoEquipoRepository, AccesosExternosRepository accesosExternosRepository) {
+        this.utilGoldesk = utilGoldesk;
         this.jugadorRepository = jugadorRepository;
         this.torneoEquipoJugadorRepository = torneoEquipoJugadorRepository;
         this.torneoEquipoRepository = torneoEquipoRepository;
+        this.accesosExternosRepository = accesosExternosRepository;
     }
     @Transactional(readOnly = true)
     public List<EstadisticasJugadorDTO> obtenerEstadisticasPorEquipo(Integer idTorneoEquipo){
@@ -48,8 +55,9 @@ public class JugadorService {
     }
 
     @Transactional
+    @PreAuthorize("@torneoSecurity.esDueñoDeParticipacion(authentication, #idTorneoEquipo)")
     public String traspasarDelegacion(Integer idTorneoEquipo, String cedulaNuevoDelegado) {
-        // 1. Obtener todos los jugadores de ese equipo en ese torneo
+
         List<TorneoEquipoJugador> nomina = torneoEquipoJugadorRepository.findByTorneoEquipo_IdTorneoEquipo(idTorneoEquipo);
 
         if (nomina.isEmpty()) {
@@ -57,33 +65,49 @@ public class JugadorService {
         }
 
         boolean encontrado = false;
-        String nombreJugador="";
+        String nombreJugador = "";
+        //Jugador nuevoDelegado = null;
 
         for (TorneoEquipoJugador relacion : nomina) {
             Jugador jugador = relacion.getJugador();
 
-            // 2. Si es el nuevo delegado, lo activamos
             if (jugador.getCedulaJug().equals(cedulaNuevoDelegado)) {
                 jugador.setEsDelegado(true);
-                nombreJugador= jugador.getNombreJugador();
+                nombreJugador = jugador.getNombreJugador();
+                //nuevoDelegado = jugador;
                 encontrado = true;
             } else {
-                // 3. A todos los demás (incluyendo al anterior) los ponemos en false
-                // Esto asegura que solo quede un delegado activo.
                 jugador.setEsDelegado(false);
             }
             jugadorRepository.save(jugador);
         }
 
         if (!encontrado) {
-            throw new RuntimeException("El jugador : "+nombreJugador+"\n" +
-                                    " con cédula " + cedulaNuevoDelegado +
-                                    " no pertenece a este equipo.");
+            throw new RuntimeException("El jugador con cédula " + cedulaNuevoDelegado +
+                    " no pertenece a este equipo.");
         }
 
-        return "Traspaso de delegación exitoso. El nuevo responsable es el jugador :" +
-                " "+nombreJugador+"\n" +
-                " con cédula: " + cedulaNuevoDelegado;
+        // --- INTEGRACIÓN CON EL ACCESO REAL ---
+
+        // 1. Revocar el acceso DELEGADO activo actual (si existe alguno)
+        accesosExternosRepository
+                .findByTorneoEquipo_IdTorneoEquipoAndRol_TipoRolAndActivoTrue(idTorneoEquipo, "DELEGADO")
+                .ifPresent(acceso -> {
+                    acceso.setActivo(false);
+                    accesosExternosRepository.save(acceso);
+                });
+
+        // 2. Regenerar el código -> invalida lo que el delegado anterior tenía guardado
+        TorneoEquipo participacion = torneoEquipoRepository.findByIdTorneoEquipo(idTorneoEquipo)
+                .orElseThrow(() -> new RuntimeException("Participación no encontrada"));
+        String nuevoCodigo = utilGoldesk.generarCodigoUnico(
+                codigo -> torneoEquipoRepository.findByCodigoDelegado(codigo).isPresent());
+        participacion.setCodigoDelegado(nuevoCodigo);
+        torneoEquipoRepository.save(participacion);
+
+        return "Traspaso de delegación exitoso. El nuevo responsable es el jugador " +
+                nombreJugador + " con cédula: " + cedulaNuevoDelegado +
+                ". Código de acceso nuevo: " + nuevoCodigo;
     }
 
     @Transactional
@@ -142,6 +166,7 @@ public class JugadorService {
                 j.getApellidosJugador(),
                 j.getTelJugador(),
                 j.getEmailJugador(),
+                j.getFechaNacimiento(),
                 j.getUrlFotoJugador(),
                 j.isEsDelegado(),
                 te.getNombrePersonalizado()==null?
@@ -182,6 +207,7 @@ public class JugadorService {
             jugador.setTelJugador(dto.getTelefono());
             jugador.setUrlFotoJugador(dto.getUrlFoto());
             jugador.setEsDelegado(dto.isEsDelegado());
+            jugador.setFechaNacimiento(dto.getFechaNacimiento());
             jugador = jugadorRepository.save(jugador);
         }
 
@@ -189,7 +215,7 @@ public class JugadorService {
         TorneoEquipo te = torneoEquipoRepository.findById(idTorneoEquipo)
                 .orElseThrow(() -> new RuntimeException("Relación Torneo-Equipo no encontrada."));
 
-        // 3. Validar que no juegue ya en ESTE torneo (tu regla de oro)
+        // 3. Validar que no juegue ya en ESTE torneo
         if (torneoEquipoJugadorRepository.existsByJugadorAndTorneo(jugador.getCedulaJug(), te.getTorneo().getIdTorneo())) {
             throw new PreconditionFailed("El jugador ya está inscrito en este torneo con otro equipo.");
         }
@@ -222,6 +248,7 @@ public class JugadorService {
                 j.getApellidosJugador(),
                 j.getTelJugador(),
                 j.getEmailJugador(),
+                j.getFechaNacimiento(),
                 j.getIdJugador(),
                 idTorneoEquipoJugador,
                 j.getUrlFotoJugador(),
@@ -241,7 +268,9 @@ public class JugadorService {
                 j.getApellidosJugador(),
                 j.getTelJugador(),
                 j.getEmailJugador(),
+                j.getFechaNacimiento(),
                 j.getIdJugador(),
+                tej.getIdTorneoEquipoJugador(),
                 j.getUrlFotoJugador(),
                 j.isEsDelegado()
         );

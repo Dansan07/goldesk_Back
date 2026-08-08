@@ -32,7 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
         // Agregamos las rutas que NO deben pasar por la validación de JWT
-        return path.startsWith("/api/auth/") || path.startsWith("/api/organizadores/login");
+        return path.startsWith("/api/auth/");
     }
 
     @Override

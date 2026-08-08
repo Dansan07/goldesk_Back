@@ -1,18 +1,19 @@
 package com.torneo.goldesk.Service.Authenticator;
 
-import com.torneo.goldesk.Entity.AccesosExternos;
-import com.torneo.goldesk.Entity.Equipo;
-import com.torneo.goldesk.Entity.Organizador;
-import com.torneo.goldesk.Repository.AccesosExternosRepository;
-import com.torneo.goldesk.Repository.EquipoRepository;
-import com.torneo.goldesk.Repository.OrganizadorRepository;
-import com.torneo.goldesk.Repository.RolRepository;
+import com.torneo.goldesk.Entity.*;
+import com.torneo.goldesk.Exception.ResourceNotFoundException;
+import com.torneo.goldesk.Repository.*;
 import com.torneo.goldesk.Service.MessageService;
 import com.torneo.goldesk.Service.OrganizadorService;
+import com.torneo.goldesk.dto.actores.delegado.DelegadoRequestDTO;
+import com.torneo.goldesk.dto.login.LoginCodigoResponse;
 import com.torneo.goldesk.dto.login.LoginRequestDTO;
 import jakarta.transaction.Transactional;
+import org.jspecify.annotations.NonNull;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,17 +24,22 @@ public class AuthService {
 
     private final AccesosExternosRepository accesosExternosRepository;
     private final JwtService jwtService;
-    private final EquipoRepository equipoRepository;
+    private final TorneoEquipoRepository torneoEquipoRepository;
+    private final DelegadoRepository delegadoRepository;
     private final OrganizadorRepository organizadorRepository;
     private final OrganizadorService organizadorService;
     private final PasswordEncoder passwordEncoder;
     private final RolRepository rolRepository;
     private final MessageService messageService;
 
-    public AuthService(AccesosExternosRepository accesosExternosRepository, JwtService jwtService, EquipoRepository equipoRepository, OrganizadorRepository organizadorRepository, OrganizadorService organizadorService, PasswordEncoder passwordEncoder, RolRepository rolRepository, MessageService messageService) {
+    public AuthService(AccesosExternosRepository accesosExternosRepository, JwtService jwtService,
+                       TorneoEquipoRepository torneoEquipoRepository, TorneoRepository torneoRepository, DelegadoRepository delegadoRepository,
+                       OrganizadorRepository organizadorRepository, OrganizadorService organizadorService,
+                       PasswordEncoder passwordEncoder, RolRepository rolRepository, MessageService messageService) {
         this.accesosExternosRepository = accesosExternosRepository;
         this.jwtService = jwtService;
-        this.equipoRepository = equipoRepository;
+        this.torneoEquipoRepository = torneoEquipoRepository;
+        this.delegadoRepository = delegadoRepository;
         this.organizadorRepository = organizadorRepository;
         this.organizadorService = organizadorService;
         this.passwordEncoder = passwordEncoder;
@@ -41,110 +47,210 @@ public class AuthService {
         this.messageService = messageService;
     }
 
-    public Map<String, Object> loginPorCodigo(String codigo) {
-        // 1. Intentar buscar si ya existe en accesos_externos
-        Optional<AccesosExternos> accesoExistente = accesosExternosRepository.findByCodigoAccesoAndActivoTrue(codigo);
+    @Transactional
+    public LoginCodigoResponse accesoPorCodigo(String codigo, Integer idDelegadoActual) {
+        // 1. Buscar el acceso por el código ingresado
+        AccesosExternos acceso = accesosExternosRepository.findByCodigoAcceso(codigo)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Código no encontrado"));
 
-        if (accesoExistente.isPresent()) {
-            return generarRespuestaLogin(accesoExistente.get());
+        // 2. Verificar si el código está activo
+        if (!Boolean.TRUE.equals(acceso.getActivo())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este código ya no está activo");
         }
 
-        // 2. Si NO existe en accesos, buscar si el código pertenece a un EQUIPO
-        Optional<Equipo> equipo = equipoRepository.findByCodigoEquipo(codigo);
-        if (equipo.isPresent()) {
-            AccesosExternos nuevoAcceso = crearNuevoAcceso(codigo, equipo.get(), null, "DELEGADO");
-            return generarRespuestaLogin(nuevoAcceso);
+        // 3. Lógica de reclamo segura (evitando NullPointerException)
+        if (acceso.getDelegado() == null) {
+            // El código está libre -> Asignar/crear delegado o asociar idDelegadoActual
+            Delegado delegado = (idDelegadoActual != null)
+                    ? delegadoRepository.findById(idDelegadoActual).orElseGet(() -> delegadoRepository.save(new Delegado()))
+                    : delegadoRepository.save(new Delegado());
+
+            acceso.setDelegado(delegado);
+            accesosExternosRepository.save(acceso); // UPDATE al registro existente
+        } else if (idDelegadoActual != null && !acceso.getDelegado().getIdDelegado().equals(idDelegadoActual)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este código ya fue reclamado por otro usuario");
         }
 
-        // 3. Si NO es equipo, buscar si es un código de INVITADO de un ORGANIZADOR
+        // 4. Generar Token JWT usando tu JwtService
+        String token = jwtService.generarToken(String.valueOf(acceso.getDelegado().getIdDelegado()), "DELEGADO");
+
+        String cedulaOrg = (acceso.getOrganizador() != null) ? acceso.getOrganizador().getCedulaOrg() : null;
+        String nombreTorneo = (acceso.getTorneoEquipo() != null && acceso.getTorneoEquipo().getTorneo() != null)
+                ? acceso.getTorneoEquipo().getTorneo().getNombreTorneo() : "";
+        Integer idTorneoEquipo = (acceso.getTorneoEquipo() != null)
+                ? acceso.getTorneoEquipo().getIdTorneoEquipo() : null;
+        String nombreDelegado = (acceso.getDelegado() != null)
+                ? acceso.getDelegado().getNombreDelegado() : "DELEGADO";
+
+        return new LoginCodigoResponse(
+                token,
+                "DELEGADO",
+                nombreDelegado,
+                acceso.getCodigoAcceso(),
+                nombreTorneo,
+                idTorneoEquipo,
+                cedulaOrg
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> loginPorCodigo(String codigo, String idDelegadoExistente) {
+
+        // 1. ¿El código corresponde a una participación (torneo_equipo)? -> DELEGADO
+        Optional<TorneoEquipo> participacion = torneoEquipoRepository.findByCodigoDelegado(codigo);
+        if (participacion.isPresent()) {
+            return loginDelegado(codigo, participacion.get(), idDelegadoExistente);
+        }
+
+        // 2. ¿El código pertenece a un organizador (código de invitado)? -> INVITADO
         Optional<Organizador> org = organizadorRepository.findByCodigoInvitado(codigo);
         if (org.isPresent()) {
-            AccesosExternos nuevoAcceso = crearNuevoAcceso(codigo, null, org.get(), "INVITADO");
-            return generarRespuestaLogin(nuevoAcceso);
+            AccesosExternos nuevoAcceso = accesosExternosRepository
+                    .findByCodigoAccesoAndActivoTrue(codigo)
+                    .orElseGet(() -> crearNuevoAccesoInvitado(codigo, org.get()));
+            return generarRespuestaInvitado(nuevoAcceso);
         }
 
         throw new RuntimeException("El código no existe en ninguna base de datos.");
     }
-    private Map<String, Object> generarRespuestaLogin(AccesosExternos acceso) {
-        // 1. Determinar el ID de referencia (ID del equipo o Cédula del organizador)
-        String codigo;
-        String nombreMostrar;
 
-        if (acceso.getEquipo() != null) {
-            codigo = String.valueOf(acceso.getCodigoAcceso());
-            nombreMostrar = acceso.getEquipo().getNombreEquipo();
+    private Map<String, Object> loginDelegado(String codigo, TorneoEquipo participacion, String idDelegadoExistente) {
+
+        Delegado delegado;
+
+        // 1. Determinar el delegado correspondiente
+        if (participacion.getDelegado() != null) {
+            // La participación ya tiene un delegado asignado en torneo_equipo
+            delegado = participacion.getDelegado();
+        } else if (idDelegadoExistente != null) {
+            // No tiene delegado asignado, pero el usuario ya tenía sesión activa como Delegado
+            delegado = delegadoRepository.findById(Integer.valueOf(idDelegadoExistente))
+                    .orElseThrow(() -> new ResourceNotFoundException("Sesión de delegado inválida"));
+
+            // Vincular la nueva participación al delegado activo
+            participacion.setDelegado(delegado);
+            torneoEquipoRepository.save(participacion);
         } else {
-            codigo = acceso.getOrganizador().getCedulaOrg();
-            nombreMostrar = "Invitado de " + acceso.getOrganizador().getNombreOrg();
+            // Primer ingreso: Crear nuevo registro de Delegado y asignárselo a la participación
+            delegado = new Delegado();
+            delegado = delegadoRepository.save(delegado);
+
+            participacion.setDelegado(delegado);
+            torneoEquipoRepository.save(participacion);
         }
 
-        // 2. Generar el Token usando tu JwtService
-        // Pasamos la referencia y el nombre del Rol (DELEGADO o INVITADO)
-        String token = jwtService.generarToken(codigo, acceso.getRol().getTipoRol());
+        // 2. Registrar/actualizar en accesos_externos para trazabilidad u observaciones
+        crearOActualizarAccesoParticipacion(codigo, participacion, delegado);
 
-        // 3. Crear el mapa de respuesta que recibirá Android
+        // 3. Extraer cédula/datos del organizador para el payload de respuesta
+        String cedulaOrg = null;
+        if (participacion.getTorneo() != null && participacion.getTorneo().getOrganizador() != null) {
+            cedulaOrg = participacion.getTorneo().getOrganizador().getCedulaOrg();
+        }
+
+        // 4. Generar Token JWT
+        String token = jwtService.generarToken(String.valueOf(delegado.getIdDelegado()), "DELEGADO");
+
+        return getObjectMap(participacion, token, cedulaOrg);
+    }
+
+    private void crearOActualizarAccesoParticipacion(String codigo, TorneoEquipo participacion, Delegado delegado) {
+        // 1. Buscar primero por el código que ya existe en la base de datos
+        AccesosExternos acceso = accesosExternosRepository.findByCodigoAcceso(codigo)
+                .orElseGet(() -> {
+                    // Solo si de verdad no existía el código en la BD, creamos uno nuevo
+                    AccesosExternos nuevo = new AccesosExternos();
+                    nuevo.setCodigoAcceso(codigo);
+                    nuevo.setTorneoEquipo(participacion);
+                    nuevo.setOrganizador(participacion.getTorneo().getOrganizador());
+                    nuevo.setDelegado(delegado);
+                    nuevo.setRol(rolRepository.findByTipoRol("DELEGADO")
+                            .orElseThrow(() -> new ResourceNotFoundException("Rol DELEGADO no encontrado")));
+                    return nuevo;
+                });
+
+        // 2. Actualizar las relaciones (Esto ejecutará un UPDATE en PostgreSQL)
+        acceso.setTorneoEquipo(participacion);
+        acceso.setDelegado(delegado);
+        acceso.setOrganizador(participacion.getTorneo().getOrganizador());
+        acceso.setActivo(true);
+
+        accesosExternosRepository.save(acceso);
+    }
+
+    private static @NonNull Map<String, Object> getObjectMap(TorneoEquipo participacion, String token, String cedulaOrg) {
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("token", token);
-        respuesta.put("rol", acceso.getRol().getTipoRol());
-        respuesta.put("nombre", nombreMostrar);
-        respuesta.put("codigo", codigo);
-
+        respuesta.put("rol", "DELEGADO");
+        respuesta.put("nombre", participacion.getNombrePersonalizado() != null ?
+                participacion.getNombrePersonalizado() : "Equipo");
+        respuesta.put("torneo", participacion.getTorneo() != null ? participacion.getTorneo().getNombreTorneo() : "");
+        respuesta.put("idTorneo", participacion.getTorneo().getIdTorneo());
+        respuesta.put("idTorneoEquipo", participacion.getIdTorneoEquipo());
+        respuesta.put("cedulaOrg", cedulaOrg);
+        DelegadoRequestDTO delegadoRequestDTO = new DelegadoRequestDTO(
+                participacion.getDelegado().getNombreDelegado(),
+                participacion.getDelegado().getApellidoDelegado(),
+                participacion.getDelegado().getPhoneDelegado(),
+                participacion.getDelegado().getEmailDelegado(),
+                participacion.getDelegado().getFechaNacimiento(),
+                participacion.getDelegado().getUrlFoto()
+        );
+        respuesta.put("delegado", delegadoRequestDTO);
         return respuesta;
     }
 
-    private AccesosExternos crearNuevoAcceso(String codigo, Equipo equipo, Organizador org, String nombreRol) {
+    private AccesosExternos crearNuevoAccesoInvitado(String codigo, Organizador org) {
         AccesosExternos nuevo = new AccesosExternos();
         nuevo.setCodigoAcceso(codigo);
-        nuevo.setEquipo(equipo);
         nuevo.setOrganizador(org);
-        nuevo.setRol(rolRepository.findByTipoRol(nombreRol)
-                .orElseThrow(()-> new RuntimeException("Error: Rol " + nombreRol + " no encontrado"))); // Buscas el rol por nombre
+        nuevo.setRol(rolRepository.findByTipoRol("INVITADO")
+                .orElseThrow(() -> new RuntimeException("Rol INVITADO no encontrado")));
         nuevo.setActivo(true);
         return accesosExternosRepository.save(nuevo);
     }
 
-    //Valida si el inicio de sesión del organizador
+    private Map<String, Object> generarRespuestaInvitado(AccesosExternos acceso) {
+        String cedula = acceso.getOrganizador().getCedulaOrg();
+        String token = jwtService.generarToken(cedula, "INVITADO");
+
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("token", token);
+        respuesta.put("rol", "INVITADO");
+        respuesta.put("nombre", "Invitado de " + acceso.getOrganizador().getNombreOrg());
+        respuesta.put("codigo", cedula);
+        return respuesta;
+    }
+
     public Map<String, Object> loginOrganizador(LoginRequestDTO loginDTO) {
-        // 1. Buscamos al organizador por email (o cédula)
         Organizador org = organizadorRepository.findByEmailOrg(loginDTO.getEmail())
                 .orElseThrow(() -> new RuntimeException("Credenciales incorrectas"));
 
-        // 2. Validamos la contraseña (aquí comparamos el hash)
-        // !org.getPassHashOrg().equals(logintDTO.getPassword())
         if (!passwordEncoder.matches(loginDTO.getPassword(), org.getPassHashOrg())) {
             throw new RuntimeException("Credenciales incorrectas");
         }
-
-        // 3. Validamos que esté activo
         if (!org.getActivo()) {
             throw new RuntimeException("El usuario se encuentra inhabilitado");
         }
 
-        //4. generar token
-        String token = jwtService.generarToken(org.getCedulaOrg(),org.getRol().getTipoRol());
+        String token = jwtService.generarToken(org.getCedulaOrg(), org.getRol().getTipoRol());
 
-        // 5. Retornar tanto el perfil como el token
         return Map.of(
                 "token", token,
                 "perfil", organizadorService.convertirADTO(org)
         );
     }
 
+
     @Transactional
     public void recuperarPasswordOrg(String email) {
-        Organizador organizador= organizadorRepository.findByEmailOrg(email)
-                .orElseThrow(()->new RuntimeException("El correo electrónico no existe"));
+        Organizador organizador = organizadorRepository.findByEmailOrg(email)
+                .orElseThrow(() -> new RuntimeException("El correo electrónico no existe"));
 
-        //genera, encripta y guarda passwordTemporal
-        String passwordTemporal=organizadorService
-                .generarCodigoInvitado(7).toUpperCase();
-
-        String passwordHacheada = passwordEncoder.encode(passwordTemporal);
-        organizador.setPassHashOrg(passwordHacheada);
+        String passwordTemporal = organizadorService.generarCodigoInvitado(7).toUpperCase();
+        organizador.setPassHashOrg(passwordEncoder.encode(passwordTemporal));
         organizadorRepository.save(organizador);
 
-        messageService.recuperarPasswordOrg(
-                organizadorService.convertirADTO(organizador),
-                passwordTemporal);
+        messageService.recuperarPasswordOrg(organizadorService.convertirADTO(organizador), passwordTemporal);
     }
 }

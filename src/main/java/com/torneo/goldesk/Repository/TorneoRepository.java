@@ -33,4 +33,6 @@ public interface TorneoRepository extends JpaRepository<Torneo, Integer> {
 
     @Query(value = "SELECT * FROM obtener_resumen_inscripcion_torneo(:idTorneo)", nativeQuery = true)
     ResumenInscripcion.Vista obtenerResumenInscripcionTorneo(@Param("idTorneo") Integer idTorneo);
+
+    boolean existsByIdTorneoAndOrganizador_CedulaOrg(Integer idTorneo, String cedula);
 }

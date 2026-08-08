@@ -2,6 +2,8 @@ package com.torneo.goldesk.Entity;
 
 import jakarta.persistence.*;
 
+import java.time.LocalDate;
+
 @Entity
 @Table(name = "jugadores")
 public class Jugador {
@@ -32,6 +34,8 @@ public class Jugador {
     @Column(name = "es_delegado")
     private Boolean esDelegado;
 
+    @Column(name = "fecha_nacimiento")
+    private LocalDate fechaNacimiento;
 
     public Jugador() {
     }
@@ -99,5 +103,17 @@ public class Jugador {
 
     public void setEsDelegado(Boolean esDelegado) {
         this.esDelegado = esDelegado;
+    }
+
+    public Boolean getEsDelegado() {
+        return esDelegado;
+    }
+
+    public LocalDate getFechaNacimiento() {
+        return fechaNacimiento;
+    }
+
+    public void setFechaNacimiento(LocalDate fechaNacimiento) {
+        this.fechaNacimiento = fechaNacimiento;
     }
 }

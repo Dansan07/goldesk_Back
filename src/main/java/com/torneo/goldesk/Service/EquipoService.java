@@ -1,22 +1,25 @@
 package com.torneo.goldesk.Service;
 
 import com.torneo.goldesk.Entity.Equipo;
+import com.torneo.goldesk.Entity.Organizador;
 import com.torneo.goldesk.Repository.EquipoRepository;
+import com.torneo.goldesk.Repository.OrganizadorRepository;
 import com.torneo.goldesk.dto.equipo.EquipoCreateDTO;
 import com.torneo.goldesk.dto.equipo.EquipoResponseDTO;
 import com.torneo.goldesk.dto.equipo.EquipoUpdateDTO;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class EquipoService {
 
     private final EquipoRepository equipoRepository;
+    private final OrganizadorRepository organizadorRepository;
 
-    public EquipoService (EquipoRepository equipoRepository){
+    public EquipoService (EquipoRepository equipoRepository, OrganizadorRepository organizadorRepository){
         this.equipoRepository=equipoRepository;
+        this.organizadorRepository = organizadorRepository;
     }
 
     public void recuperarEquipo(Integer id){
@@ -48,12 +51,16 @@ public class EquipoService {
         equipoRepository.save(equipo);
     }
 
-    public EquipoResponseDTO crearEquipo(EquipoCreateDTO dto){
+    public EquipoResponseDTO crearEquipo(EquipoCreateDTO dto, String cedulaOrganizador){
+
+        Organizador organizador = organizadorRepository.findByCedulaOrg(cedulaOrganizador)
+                .orElseThrow(() -> new RuntimeException("Organizador no encontrado"));
 
         Equipo equipo = new Equipo();
         equipo.setNombreEquipo(dto.getNombreEquipo());
         equipo.setCodigoEquipo(dto.getCodigoEquipo());
         equipo.setActivo(true);
+        equipo.setOrganizador(organizador);
 
         Equipo equipoGuardado = equipoRepository.save(equipo);
 

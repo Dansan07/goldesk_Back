@@ -2,6 +2,7 @@ package com.torneo.goldesk.Controller;
 
 import com.torneo.goldesk.Service.TablaPosicionesService;
 import com.torneo.goldesk.dto.tablaPosiciones.TablaPosicionesDTO;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +21,7 @@ public class TablaPosicionesController {
     }
 
     @GetMapping("/{idTorneo}")
+    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_ORGANIZADOR', 'ROLE_DELEGADO', 'ROLE_INVITADO')")
     public List<TablaPosicionesDTO> verTabla(@PathVariable Integer idTorneo) {
         return tablaService.obtenerTabla(idTorneo);
     }
