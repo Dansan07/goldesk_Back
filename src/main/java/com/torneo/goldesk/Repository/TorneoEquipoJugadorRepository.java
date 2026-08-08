@@ -56,4 +56,6 @@ public interface TorneoEquipoJugadorRepository extends JpaRepository<TorneoEquip
 
     //trae una lista de jugadores activos para un partido específico
     List<TorneoEquipoJugador> findByTorneoEquipoIdTorneoEquipoAndActivo(Integer idTorneoEquipo, Boolean activo);
+
+    List<TorneoEquipoJugador> findByJugador_CedulaJugAndActivoTrue(String cedulaJugador);
 }

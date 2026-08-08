@@ -23,13 +23,12 @@ public class Equipo {
     @Column(name = "activo")
     private Boolean activo;
 
-    //Relaciones con otras tablas
-    @ManyToMany(mappedBy = "equipos") // "equipos" es el nombre del atributo en la clase Torneo
-    private List<Torneo> torneos = new ArrayList<>();
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cedula_organizador")
+    private Organizador organizador;
 
     public Equipo() {
     }
-
     //getters and setters
 
     public Integer getIdEquipo() {
@@ -62,5 +61,13 @@ public class Equipo {
 
     public void setActivo(Boolean activo) {
         this.activo = activo;
+    }
+
+    public Organizador getOrganizador() {
+        return organizador;
+    }
+
+    public void setOrganizador(Organizador organizador) {
+        this.organizador = organizador;
     }
 }

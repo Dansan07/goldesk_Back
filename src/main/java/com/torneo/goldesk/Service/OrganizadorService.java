@@ -62,7 +62,7 @@ public class OrganizadorService {
     }
 
     public void actualizarOrganizador(ActualizaDatosOrgDTO dto) {
-        Organizador organizador = organizadorRepository.findByEmailOrg(dto.getCedula())
+        Organizador organizador = organizadorRepository.findByCedulaOrg(dto.getCedula())
                 .orElseThrow(()-> new RuntimeException("Organizador no encontrado"));
 
         organizador.setTelefonoOrg(dto.getTelefono());
@@ -164,5 +164,14 @@ public class OrganizadorService {
                 org.getActivo(),
                 org.getUrlLogoOrg()
         );
+    }
+
+    public void validarQueEsElMismoOrganizador(String cedulaToken, String emailSolicitado) {
+        Organizador organizador = organizadorRepository.findByEmailOrg(emailSolicitado)
+                .orElseThrow(() -> new RuntimeException("El correo electrónico no existe"));
+
+        if (!organizador.getCedulaOrg().equals(cedulaToken)) {
+            throw new RuntimeException("No tienes permiso para modificar esta cuenta");
+        }
     }
 }

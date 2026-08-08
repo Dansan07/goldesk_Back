@@ -2,11 +2,11 @@ package com.torneo.goldesk.dto.actores.jugador;
 
 import com.torneo.goldesk.dto.actores.PersonaBaseDTO;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public class JugadorCarnetDTO extends PersonaBaseDTO {
 
-    private String urlFoto;
     private Boolean esDelegado;
 
     // Datos del Contexto (De las relaciones)
@@ -16,9 +16,8 @@ public class JugadorCarnetDTO extends PersonaBaseDTO {
     private Integer idInscripcion;
     private LocalDateTime fechaInscripcion;
 
-    public JugadorCarnetDTO(String cedula, String nombre, String apellidos, String telefono, String email, String urlFoto, Boolean esDelegado, String nombreEquipo, String nombreTorneo, String categoriaTorneo, Integer idInscripcion, LocalDateTime fechaInscripcion) {
-        super(cedula, nombre, apellidos, telefono, email);
-        this.urlFoto = urlFoto;
+    public JugadorCarnetDTO(String cedula, String nombre, String apellidos, String telefono, String email, LocalDate fechaNacimiento, String urlFoto, Boolean esDelegado, String nombreEquipo, String nombreTorneo, String categoriaTorneo, Integer idInscripcion, LocalDateTime fechaInscripcion) {
+        super(cedula, nombre, apellidos, telefono, email, fechaNacimiento, urlFoto);
         this.esDelegado = esDelegado;
         this.nombreEquipo = nombreEquipo;
         this.nombreTorneo = nombreTorneo;
@@ -29,10 +28,6 @@ public class JugadorCarnetDTO extends PersonaBaseDTO {
 
     public LocalDateTime getFechaInscripcion() {
         return fechaInscripcion;
-    }
-
-    public String getUrlFoto() {
-        return urlFoto;
     }
 
     public Boolean getEsDelegado() {

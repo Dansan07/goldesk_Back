@@ -89,12 +89,12 @@ public class TorneoService {
 
     public void crearTorneo(TorneoCreateDTO dto){
 
-        if (torneoRepository.existsByOrganizador_CedulaOrgAndNombreTorneo(dto.getCedulaOrganizador(),dto.getNombreTorneo())){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya tienes un torneo registrado con ese nombre");
-        }
-
         Organizador organizador = organizadorRepository.findById(dto.getCedulaOrganizador())
                 .orElseThrow(()-> new RuntimeException("Organizador no Encontrado"));
+
+        if (torneoRepository.existsByOrganizador_CedulaOrgAndNombreTorneo(organizador.getCedulaOrg(),dto.getNombreTorneo())){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya tienes un torneo registrado con ese nombre");
+        }
 
         Torneo torneo = new Torneo();
         torneo.setNombreTorneo(dto.getNombreTorneo());

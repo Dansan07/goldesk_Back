@@ -5,7 +5,6 @@ import com.torneo.goldesk.dto.actores.PersonaBaseDTO;
 public class JugadorUpdateDTO extends PersonaBaseDTO {
 
     private Integer idJugador;
-    private String urlFoto;
     private Boolean esDelegado;
 
 
@@ -15,14 +14,6 @@ public class JugadorUpdateDTO extends PersonaBaseDTO {
 
     public void setIdJugador(Integer idJugador) {
         this.idJugador = idJugador;
-    }
-
-    public String getUrlFoto() {
-        return urlFoto;
-    }
-
-    public void setUrlFoto(String urlFoto) {
-        this.urlFoto = urlFoto;
     }
 
     public Boolean isEsDelegado() {

@@ -12,4 +12,7 @@ public interface EquipoRepository extends JpaRepository<Equipo, Integer> {
     List<Equipo> findByActivoFalse();
 
     Optional<Equipo> findByCodigoEquipo(String codigoEquipo);
+
+    boolean existsByIdEquipoAndOrganizador_CedulaOrg(Integer idEquipo, String cedulaOrganizador);
+    List<Equipo> findByOrganizador_CedulaOrg(String cedulaOrganizador);
 }
